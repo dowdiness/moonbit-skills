@@ -39,3 +39,17 @@ Each skill's `SKILL.md` is the source of truth for trigger rules and workflow. R
 - `uninstall.sh` removes symlinks that point back to this repository, including old compatibility links under `~/.codex/skills`.
 - For Codex-only setup, do not create `.claude/` hooks or edit `.codex/config.toml` unless explicitly requested.
 - Keep skill files concise. Store durable language-level MoonBit conventions in `moonbit-base.md` instead of repeating them in every skill.
+
+## Agent skills
+
+### Issue tracker
+
+This repository's work items are managed in GitHub Issues. See `docs/agents/issue-tracker.md` for details.
+
+### Triage labels
+
+Use the five standard triage labels. See `docs/agents/triage-labels.md` for details.
+
+### Domain docs
+
+Use a single-context layout with a root `CONTEXT.md` and `docs/adr/`. See `docs/agents/domain.md` for details.
