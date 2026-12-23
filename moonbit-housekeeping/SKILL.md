@@ -107,7 +107,7 @@ RULES:
 - Maximum 18 tool calls. If approaching the limit, report what you have and stop.
 - OUTPUT FORMAT: respond with the JSON object matching the schema below only. Zero preamble ("Now I have...", "Let me analyze..."), zero trailing commentary. Code-fence wrapper is fine; raw prose is not.
 - Discover submodules dynamically: parse .gitmodules for paths.
-- Discover test targets dynamically: check for moon.mod.json in each submodule directory.
+- Discover test targets dynamically: check for moon.mod or moon.mod.json in each submodule directory.
 - Skip categories not in {CATEGORIES}.
 
 ---
@@ -124,7 +124,7 @@ Run ALL of these in ONE Bash call:
   echo "=== SUBMODULES ===" ; git submodule status ;
   echo "=== UNTRACKED ===" ; git ls-files --others --exclude-standard ;
   echo "=== BRANCH_DATES ===" ; git for-each-ref --sort=committerdate refs/heads/ --format='%(refname:short) %(committerdate:short) %(subject)' ;
-  echo "=== VERSION_TAG_DRIFT ===" ; VER=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' moon.mod.json 2>/dev/null | head -1) ; if [ -n "$VER" ]; then TAG_SHA=$(git rev-parse "v$VER^{commit}" 2>/dev/null || git rev-parse "$VER^{commit}" 2>/dev/null) ; HEAD_SHA=$(git rev-parse HEAD) ; if [ -z "$TAG_SHA" ]; then echo "version=$VER tag=absent" ; elif [ "$TAG_SHA" = "$HEAD_SHA" ]; then echo "version=$VER tag=aligned" ; else echo "version=$VER tag_commit=${TAG_SHA:0:7} head_commit=${HEAD_SHA:0:7} drift=$(git rev-list --count $TAG_SHA..HEAD)_ahead" ; fi ; fi
+  echo "=== VERSION_TAG_DRIFT ===" ; VER=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' moon.mod.json 2>/dev/null | head -1) ; [ -z "$VER" ] && VER=$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' moon.mod 2>/dev/null | head -1) ; if [ -n "$VER" ]; then TAG_SHA=$(git rev-parse "v$VER^{commit}" 2>/dev/null || git rev-parse "$VER^{commit}" 2>/dev/null) ; HEAD_SHA=$(git rev-parse HEAD) ; if [ -z "$TAG_SHA" ]; then echo "version=$VER tag=absent" ; elif [ "$TAG_SHA" = "$HEAD_SHA" ]; then echo "version=$VER tag=aligned" ; else echo "version=$VER tag_commit=${TAG_SHA:0:7} head_commit=${HEAD_SHA:0:7} drift=$(git rev-list --count $TAG_SHA..HEAD)_ahead" ; fi ; fi
 
 For submodules, note if any are dirty (+prefix) or on detached HEAD.
 For VERSION_TAG_DRIFT: if the output shows `drift=N_ahead`, emit a severity-warning
@@ -138,7 +138,9 @@ being published" class of release mistake.
 
 PHASE 2 — moon tools (categories: lint, sync)
 
-Run ALL in ONE Bash call:
+If MODE is "report" and the STATUS output from phase 1 lists any modified file, run only
+`moon check 2>&1`, skip phase 3, and report "fmt/info not checked: uncommitted changes".
+The revert in phase 3 would discard those changes. Otherwise run ALL in ONE Bash call:
   moon update && moon fmt ; moon check 2>&1 ; moon info
 
 If any command fails, the remaining commands still run due to ; separators.
@@ -150,7 +152,7 @@ PHASE 3 — git diff (runs if phase 2 ran)
 Run in ONE Bash call:
   echo "=== STAT ===" ; git diff --stat ; echo "=== MBTI ===" ; git diff -- '*.mbti'
 
-If MODE is "report": run `git checkout -- .` to revert all changes.
+If MODE is "report": run `git checkout -- .` to revert the changes phase 2 made (the tree was clean before it).
 If MODE is "fix" or "audit": keep the changes. Report them as fixed items.
 
 ---
@@ -161,7 +163,7 @@ For build — run in ONE Bash call:
   echo "=== JS BUILD ===" ; moon build --target js 2>&1 ; echo "=== WEB BUILD ===" ; if [ -d examples/web/node_modules ]; then cd examples/web && npm run build 2>&1; else echo "skipped: node_modules not installed"; fi
 
 For test — run in ONE Bash call:
-  echo "=== MAIN ===" ; moon test 2>&1 ; for dir in $(grep 'path = ' .gitmodules | sed 's/.*= //'); do if [ -f "$dir/moon.mod.json" ]; then echo "=== $dir ===" ; (cd "$dir" && moon test 2>&1) ; fi ; done
+  echo "=== MAIN ===" ; moon test 2>&1 ; for dir in $(grep 'path = ' .gitmodules | sed 's/.*= //'); do if [ -f "$dir/moon.mod" ] || [ -f "$dir/moon.mod.json" ]; then echo "=== $dir ===" ; (cd "$dir" && moon test 2>&1) ; fi ; done
 
 ---
 
@@ -650,9 +652,9 @@ Branch/worktree pruning is handled by the triage prune worker after explicit use
 
 ## Guardrails
 
-- Default mode is **read-only**. Phase 2 changes are reverted after phase 3 in report mode.
+- `check` mode leaves the working tree as it found it: Phase 2 changes are reverted after phase 3, and Phase 2 is skipped when there are uncommitted changes to protect.
 - Tool-call limits in worker templates prevent runaway execution.
-- Dynamic discovery (`.gitmodules`, `moon.mod.json`) prevents hardcoded staleness.
+- Dynamic discovery (`.gitmodules`, `moon.mod`, `moon.mod.json`) prevents hardcoded staleness.
 - Classify build failures in `examples/web/` due to missing `node_modules` as skipped.
 - If `gh` CLI is not available, PR and issue checks are skipped gracefully.
 - Branch pruning uses `git branch -d` (safe delete) — never `git branch -D` (force).
